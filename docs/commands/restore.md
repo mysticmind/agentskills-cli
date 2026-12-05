@@ -28,7 +28,7 @@ agentskills-cli restore [-a agent...] [-y] [--copy] [--force] [--frozen]
 | `nuget`, `npm` | The exact locked version (`Package@1.2.0`) from your configured feeds and registries, trying the recorded feed first. |
 | `github`, `gitlab` | The recorded repo at the recorded ref. GitLab entries use the recorded clone URL, so self-hosted GitLab works; entries written before 1.1.0 have none and resolve against gitlab.com. |
 | `git`, `well-known` | The recorded URL (and ref). |
-| `local` | The recorded path, so it only works when that path exists on this machine. |
+| `local` | The recorded folder. A folder inside the project is recorded relative to the project root, so it restores in any checkout; a folder outside the project is recorded as an absolute path and only restores where that path exists. |
 
 Packages added from a local `.nupkg` or `.tgz` file are restored from that file when it still exists at the recorded path, otherwise from your feeds by id and version. For restores on other machines, publish them to a feed; a folder feed inside the repo works (`agentskills-cli feed add ./feed --name local`).
 

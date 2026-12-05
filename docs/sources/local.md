@@ -25,6 +25,12 @@ A source is treated as local if it:
 
 Skills are discovered using the same multi-pass strategy described in the [overview](/sources/). If your local source has skills directly at the root (`./my-skill/SKILL.md`), one folder under `./skills/`, or under any of the priority directories, no extra configuration is needed.
 
+## Lock file
+
+In a project install, `skills-lock.json` records a folder inside the project relative to the project root (`./agent-skills/my-skill`), so the lock works in any checkout and on any machine. A folder outside the project is recorded as its absolute path, and `add` warns that [`restore`](/commands/restore) will only work where that path exists. Keep project skills inside the repo to make the lock portable.
+
+Global installs always record the absolute path, since the global lock belongs to one machine.
+
 ## When to use
 
 - **During development** of a skill, before publishing

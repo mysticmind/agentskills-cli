@@ -162,11 +162,19 @@ jobs:
             git push origin "v$VERSION"
           fi
 
-          notes_arg=()
+          # Only this version's section of the changelog: from "## <version>"
+          # up to the next "## " heading. Falls back to generated notes.
+          notes_arg=(--generate-notes)
           if [[ -f CHANGELOG.md ]]; then
-            notes_arg=(--notes-file CHANGELOG.md)
-          else
-            notes_arg=(--generate-notes)
+            awk -v v="$VERSION" '
+              /^## / { if (found) exit; if ($2 == v) { found = 1; next } }
+              found { print }
+            ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+            if [[ -s "$RUNNER_TEMP/release-notes.md" ]]; then
+              notes_arg=(--notes-file "$RUNNER_TEMP/release-notes.md")
+            else
+              echo "::warning::No '## $VERSION' section in CHANGELOG.md; using generated notes."
+            fi
           fi
 
           prerelease_arg=()

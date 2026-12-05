@@ -55,6 +55,70 @@ public sealed class LockFileTests : IDisposable
     }
 
     [Fact]
+    public void LocalSourceInsideProject_IsWrittenRelative_AndLoadedAbsolute()
+    {
+        var skillDir = Path.Combine(_dir, "agent-skills", "dummy-skill");
+        var doc = new LocalLockDocument();
+        doc.Skills["dummy-skill"] = new LocalLockEntry { Source = skillDir, SourceType = "local", ComputedHash = "h" };
+
+        LocalLock.Save(doc, _dir);
+
+        var json = File.ReadAllText(LocalLock.GetLockPath(_dir));
+        Assert.Contains("\"source\": \"./agent-skills/dummy-skill\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain(_dir.Replace("\\", "\\\\", StringComparison.Ordinal), json, StringComparison.Ordinal);
+        Assert.Equal(skillDir, doc.Skills["dummy-skill"].Source);
+        Assert.Equal(Path.GetFullPath(skillDir), LocalLock.Load(_dir).Skills["dummy-skill"].Source);
+    }
+
+    [Fact]
+    public void RelativeLocalSource_ResolvesAgainstTheProjectRoot_NotTheProcessDirectory()
+    {
+        File.WriteAllText(LocalLock.GetLockPath(_dir), """{"version":1,"skills":{"a":{"source":"./skills/a","sourceType":"local","computedHash":"h"}}}""");
+
+        var doc = LocalLock.Load(_dir);
+
+        Assert.Equal(Path.GetFullPath(Path.Combine(_dir, "skills", "a")), doc.Skills["a"].Source);
+    }
+
+    [Fact]
+    public void LocalSourceOutsideProject_StaysAbsolute()
+    {
+        var project = Path.Combine(_dir, "project");
+        var outside = Path.Combine(_dir, "elsewhere", "skill");
+        Assert.Equal(outside, LocalLock.ToStoredSource(outside, project));
+        Assert.Equal(".", LocalLock.ToStoredSource(project, project));
+    }
+
+    [Fact]
+    public void AddWarns_OnlyForLocalFoldersOutsideTheProject()
+    {
+        var project = Path.Combine(_dir, "project");
+        var outside = Path.Combine(_dir, "shared-skills", "foo");
+
+        var warning = AgentSkills.Commands.AddCommand.OutsideProjectWarning(outside, project, ["foo"]);
+        Assert.NotNull(warning);
+        Assert.Contains("'foo'", warning, StringComparison.Ordinal);
+        Assert.Contains(outside, warning, StringComparison.Ordinal);
+
+        Assert.Contains("2 skills", AgentSkills.Commands.AddCommand.OutsideProjectWarning(outside, project, ["a", "b"]), StringComparison.Ordinal);
+        Assert.Null(AgentSkills.Commands.AddCommand.OutsideProjectWarning(Path.Combine(project, "skills", "foo"), project, ["foo"]));
+        Assert.Null(AgentSkills.Commands.AddCommand.OutsideProjectWarning(project, project, ["foo"]));
+        Assert.Null(AgentSkills.Commands.AddCommand.OutsideProjectWarning(null, project, ["foo"]));
+        Assert.Null(AgentSkills.Commands.AddCommand.OutsideProjectWarning(outside, project, []));
+    }
+
+    [Fact]
+    public void NonLocalSources_AreNotRewritten()
+    {
+        var doc = new LocalLockDocument();
+        doc.Skills["a"] = new LocalLockEntry { Source = "owner/repo", SourceType = "github", ComputedHash = "h" };
+
+        LocalLock.Save(doc, _dir);
+
+        Assert.Equal("owner/repo", LocalLock.Load(_dir).Skills["a"].Source);
+    }
+
+    [Fact]
     public void NewerGlobalLock_IsReadOnly()
     {
         var path = Path.Combine(_dir, ".skill-lock.json");

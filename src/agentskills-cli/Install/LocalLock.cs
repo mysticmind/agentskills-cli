@@ -62,6 +62,11 @@ public static class LocalLock
         }
 
         doc.Skills ??= new SortedDictionary<string, LocalLockEntry>(StringComparer.Ordinal);
+        var root = ProjectRoot(cwd);
+        foreach (var entry in doc.Skills.Values)
+        {
+            if (IsLocal(entry)) entry.Source = FromStoredSource(entry.Source, root);
+        }
         if (doc.Version > CurrentVersion)
         {
             doc.ReadOnlyReason =
@@ -79,8 +84,53 @@ public static class LocalLock
         {
             throw new LockFileException(path, doc.ReadOnlyReason);
         }
-        LockFileIO.WriteAtomic(path, doc, JsonOptions);
+
+        // Local skill folders are kept absolute in memory (so every source comparison works
+        // unchanged) but written relative to the project root, because the lock is committed.
+        var root = ProjectRoot(cwd);
+        var absolute = new List<(LocalLockEntry Entry, string Source)>();
+        foreach (var entry in doc.Skills.Values)
+        {
+            if (!IsLocal(entry)) continue;
+            absolute.Add((entry, entry.Source));
+            entry.Source = ToStoredSource(entry.Source, root);
+        }
+        try
+        {
+            LockFileIO.WriteAtomic(path, doc, JsonOptions);
+        }
+        finally
+        {
+            foreach (var (entry, source) in absolute) entry.Source = source;
+        }
     }
+
+    /// <summary>
+    /// The value a local skill folder is written as: <c>./relative/path</c> when it sits inside
+    /// the project root, otherwise the absolute path as given.
+    /// </summary>
+    internal static string ToStoredSource(string source, string projectRoot)
+    {
+        if (string.IsNullOrEmpty(source) || !Path.IsPathRooted(source)) return source;
+        var root = Path.GetFullPath(projectRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var full = Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(full, root, StringComparison.Ordinal)) return ".";
+        return full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            ? "./" + Path.GetRelativePath(root, full).Replace('\\', '/')
+            : source;
+    }
+
+    /// <summary>True when a local skill folder is written relative to the project root, so the lock works in any checkout.</summary>
+    internal static bool IsPortableSource(string source, string projectRoot) =>
+        !Path.IsPathRooted(ToStoredSource(source, projectRoot));
+
+    /// <summary>Inverse of <see cref="ToStoredSource"/>: resolves a relative local source against the project root.</summary>
+    internal static string FromStoredSource(string source, string projectRoot) =>
+        string.IsNullOrEmpty(source) || Path.IsPathRooted(source) ? source : Path.GetFullPath(source, projectRoot);
+
+    private static bool IsLocal(LocalLockEntry entry) => string.Equals(entry.SourceType, "local", StringComparison.Ordinal);
+
+    private static string ProjectRoot(string? cwd) => Path.GetFullPath(cwd ?? Directory.GetCurrentDirectory());
 
     public static void Remove(string skillName, string? cwd = null)
     {

@@ -2,7 +2,7 @@
 
 All notable changes are documented here. Format roughly follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project adheres to [SemVer](https://semver.org).
 
-## Unreleased
+## 1.1.1 - 2026-12-05
 
 ### Fixed
 

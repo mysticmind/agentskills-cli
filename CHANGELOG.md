@@ -2,6 +2,12 @@
 
 All notable changes are documented here. Format roughly follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project adheres to [SemVer](https://semver.org).
 
+## Unreleased
+
+### Fixed
+
+- **A local skill folder inside the project is recorded relative to the project root** in `skills-lock.json` (e.g. `./agent-skills/my-skill`) instead of as this machine's absolute path, so `restore` works in other checkouts. Folders outside the project keep their absolute path, and `add` now warns that such a lock entry only restores where that path exists. Existing locks with absolute paths still load, and are rewritten in the relative form the next time the lock is saved.
+
 ## 1.1.0 - 2026-11-05
 
 Package-level updates for every source type, a `restore` command, name-conflict aliases, version reporting, and fixes to how the lock files track scopes. Lock file formats stay compatible with `vercel-labs/skills`; the only additions are optional fields: `originalName` in both locks and `sourceUrl` in the project lock. The package still ships both `net8.0` and `net10.0` builds.

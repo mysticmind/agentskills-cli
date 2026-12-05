@@ -94,9 +94,11 @@ public sealed class AddCommand : AsyncCommand<AddCommand.Settings>
         // when the user might cancel from the prompts.
         IReadOnlyList<Skill> skillsToInstall;
         Dictionary<string, string> aliases;
+        string? localRoot;
         var replace = settings.Replace;
         using (var preview = await StageWithSpinner(settings.Source, resolveOptions, _cancellation.Token))
         {
+            localRoot = preview.Parsed.Type == SourceType.Local ? preview.RootPath : null;
             var includeInternal = settings.Skills.Length > 0 && !settings.Skills.Contains("*");
             var previewSubpath = string.IsNullOrWhiteSpace(settings.Path)
                 ? preview.Subpath
@@ -172,6 +174,10 @@ public sealed class AddCommand : AsyncCommand<AddCommand.Settings>
 
         var summary = await _installer.InstallAsync(request, _cancellation.Token);
         Render(summary);
+
+        var installed = summary.Outcomes.Where(o => o.Result.Success).Select(o => o.Name).Distinct(StringComparer.Ordinal).ToList();
+        var warning = settings.Global ? null : OutsideProjectWarning(localRoot, Directory.GetCurrentDirectory(), installed);
+        if (warning is not null) _console.MarkupLine($"[yellow]{Markup.Escape(warning)}[/]");
         return summary.Outcomes.Any(o => !o.Result.Success) ? 1 : 0;
     }
 
@@ -329,6 +335,19 @@ public sealed class AddCommand : AsyncCommand<AddCommand.Settings>
                 : $"[grey]Installed under[/] {string.Join(", ", summary.InstallRoots.Select(Markup.Escape))}");
         }
         _console.MarkupLine("[green]Done.[/]");
+    }
+
+    /// <summary>
+    /// The warning shown when project skills come from a local folder outside the project:
+    /// the lock then records that folder's absolute path, which other checkouts won't have.
+    /// Null when there is nothing to warn about.
+    /// </summary>
+    internal static string? OutsideProjectWarning(string? localRoot, string projectRoot, IReadOnlyCollection<string> installedNames)
+    {
+        if (localRoot is null || installedNames.Count == 0 || LocalLock.IsPortableSource(localRoot, projectRoot)) return null;
+        var which = installedNames.Count == 1 ? $"'{installedNames.First()}' comes" : $"{installedNames.Count} skills come";
+        return $"{which} from a folder outside the project ({localRoot}). {LocalLock.FileName} records that absolute path, " +
+               "so `restore` only works where it exists. Move the skill folder into the project to make the lock portable.";
     }
 
     /// <summary>Retained for the upstream-equivalent test that asserts the filter contract.</summary>
